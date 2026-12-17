@@ -4,22 +4,25 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Siyah İnci — 3D Sergi</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;600&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      background: radial-gradient(circle at 50% 40%, #1c2434 0%, #0d121c 65%, #070a10 100%);
-      font-family: system-ui, sans-serif; color: #fff;
-    }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #060a14; color: #f3ede0; font-family: Manrope, system-ui, sans-serif; }
     #canvas-container { position: fixed; inset: 0; }
-    #info {
-      position: fixed; top: 20px; left: 20px; z-index: 10;
-      background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(12px);
-      border: 1px solid rgba(251, 191, 36, 0.35);
-      border-radius: 14px; padding: 12px 18px;
-    }
-    #info h1 { font-size: 18px; letter-spacing: 2px; color: #fcd34d; }
-    #info p { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+    #canvas-container canvas { display: block; }
+    #info { position: fixed; top: 28px; left: 32px; z-index: 10; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.7); }
+    #info h1 { font: 600 clamp(34px, 5vw, 58px)/1 'Cormorant Garamond', serif; }
+    #info p { font-size: 13px; margin-top: 8px; opacity: .8; }
+    #bar { width: 200px; height: 2px; margin-top: 10px; background: rgba(255,255,255,.18); }
+    #bar i { display: block; width: 0; height: 100%; background: #e6bd6a; transition: width .2s; }
+    #controls { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 10;
+      display: flex; gap: 2px; padding: 6px; width: max-content; max-width: 96vw; overflow-x: auto;
+      background: rgba(6,10,20,.55); backdrop-filter: blur(14px); border: 1px solid rgba(230,189,106,.25); border-radius: 40px; }
+    .btn { background: none; border: 0; border-radius: 30px; color: #f3ede0; font: 400 13px Manrope, sans-serif; padding: 9px 14px; cursor: pointer; white-space: nowrap; }
+    .btn:hover { background: rgba(255,255,255,.1); }
+    .btn:focus-visible { outline: 2px solid #e6bd6a; outline-offset: -2px; }
+    .btn.active { background: #e6bd6a; color: #101522; font-weight: 600; }
+    .sep { width: 1px; margin: 6px; background: rgba(255,255,255,.2); flex: none; }
   </style>
   <script type="importmap">
     {
@@ -32,83 +35,282 @@
 </head>
 <body>
   <div id="info">
-    <h1>SİYAH İNCİ</h1>
-    <p id="status">Model yükleniyor...</p>
+    <h1>Siyah İnci</h1>
+    <p id="status">Model yükleniyor…</p>
+    <div id="bar"><i></i></div>
+  </div>
+  <div id="controls">
+    <button class="btn active" data-cam="overview">Genel</button>
+    <button class="btn" data-cam="bow">Pruva</button>
+    <button class="btn" data-cam="stern">Kıç</button>
+    <button class="btn" data-cam="top">Üstten</button>
+    <span class="sep"></span>
+    <button class="btn" data-theme="sunset">Gün batımı</button>
+    <button class="btn active" data-theme="night">Gece</button>
+    <button class="btn" data-theme="day">Gündüz</button>
+    <span class="sep"></span>
+    <button class="btn active" id="toggle-rotate">Dönüş</button>
+    <button class="btn" id="toggle-sparkle">Parıltı</button>
+    <button class="btn active" id="toggle-sea">Deniz</button>
+    <button class="btn" id="full">Tam ekran</button>
   </div>
   <div id="canvas-container"></div>
 
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { Water } from 'three/addons/objects/Water.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+    const container = document.getElementById('canvas-container');
+    const status = document.getElementById('status');
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 300);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 2000);
     camera.position.set(16, 10, 18);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
-    document.getElementById('canvas-container').appendChild(renderer.domElement);
+    container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.8;
+    controls.autoRotateSpeed = 0.6;
+    controls.enablePan = false;
+    controls.minDistance = 8;
+    controls.maxDistance = 60;
+    controls.maxPolarAngle = Math.PI * 0.49; // kamera suyun altına inmesin
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) controls.autoRotate = false;
 
-    // 3 Noktalı Stüdyo Işıklandırma (Altın detaylar parlasın diye)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.3));
-    const keyLight = new THREE.DirectionalLight(0xffe6b8, 3.0);
-    keyLight.position.set(16, 24, 18);
+    // Gemi ne kadar suya gömülsün (yüksekliğin oranı). Gemi havada/çok batık ise değiştir.
+    const SU_HATTI = 0.06;
+
+    const THEMES = {
+      sunset: { top: 0x141f45, horizon: 0xe8875a, sun: 0xffc27a, dir: [-0.55, 0.12, -0.82], water: 0x0a1c2c, light: 2.8, hemi: 1.0, stars: 0.25, exp: 1.0 },
+      night:  { top: 0x07090c, horizon: 0x3a4149, sun: 0xaab4bf, dir: [-0.4, 0.32, -0.85], water: 0x080b0e, light: 1.4, hemi: 0.6, stars: 0.3, exp: 1.0 },
+      day:    { top: 0x2f6fb8, horizon: 0xc9e2ef, sun: 0xfff6e0, dir: [0.4, 0.6, -0.7],   water: 0x06384a, light: 3.0, hemi: 1.4, stars: 0.0, exp: 0.9 }
+    };
+
+    const skyUniforms = {
+      top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() },
+      sun: { value: new THREE.Color() }, dir: { value: new THREE.Vector3() }
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: skyUniforms,
+      vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform vec3 top, horizon, sun, dir; varying vec3 v;
+        void main(){
+          vec3 n = normalize(v);
+          vec3 c = mix(horizon, top, pow(max(n.y, 0.0), 0.45));
+          float d = max(dot(n, dir), 0.0);
+          float bulut = sin(n.x*7.0 + sin(n.z*5.0)*2.0) * sin(n.z*9.0 + n.y*14.0 + sin(n.x*4.0)*2.0);
+          c *= 1.0 + bulut * 0.12 * smoothstep(0.0, 0.15, n.y);
+          c += sun * (smoothstep(0.9993, 0.9996, d) * 1.5 + pow(d, 60.0) * 0.45 + pow(d, 6.0) * 0.18);
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 16), skyMat);
+    scene.add(sky);
+
+    const starPos = [];
+    for (let i = 0; i < 1400; i++) {
+      const v = new THREE.Vector3().randomDirection();
+      v.y = Math.abs(v.y) * 0.95 + 0.05;
+      starPos.push(...v.multiplyScalar(700).toArray());
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false }));
+    scene.add(stars);
+
+    // Dalga dokusu (kodla üretilir, ek dosya gerekmez)
+    const N = 256, data = new Uint8Array(N * N * 4);
+    const waves = [[1,2,1],[3,-1,.6],[-4,3,.4],[6,5,.25],[-9,-7,.15],[13,-4,.1]];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let dx = 0, dy = 0;
+      for (const [a, b, h] of waves) {
+        const c = Math.cos((a * x + b * y) * Math.PI * 2 / N + a * b) * h;
+        dx += c * a * 0.12; dy += c * b * 0.12;
+      }
+      const n = new THREE.Vector3(-dx, -dy, 1.6).normalize();
+      data.set([(n.x * .5 + .5) * 255, (n.y * .5 + .5) * 255, (n.z * .5 + .5) * 255, 255], (y * N + x) * 4);
+    }
+    const normals = new THREE.DataTexture(data, N, N);
+    normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
+    normals.magFilter = THREE.LinearFilter;
+    normals.minFilter = THREE.LinearMipmapLinearFilter;
+    normals.generateMipmaps = true;
+    normals.needsUpdate = true;
+
+    const seaMesh = new Water(new THREE.PlaneGeometry(1600, 1600), {
+      textureWidth: 1024, textureHeight: 1024, waterNormals: normals,
+      distortionScale: 2.2, fog: false
+    });
+    seaMesh.rotation.x = -Math.PI / 2;
+    seaMesh.material.uniforms.size.value = 4;
+    scene.add(seaMesh);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x1e293b, 1);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
     keyLight.castShadow = true;
-    scene.add(keyLight);
+    keyLight.shadow.mapSize.set(2048, 2048);
+    Object.assign(keyLight.shadow.camera, { left: -12, right: 12, top: 16, bottom: -8, far: 80 });
+    keyLight.shadow.bias = -0.0005;
+    const fillLight = new THREE.DirectionalLight(0xc3ccd6, 0.9);
+    fillLight.position.set(12, 8, 16);
+    scene.add(hemi, keyLight, fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x8ec5ff, 2.2);
-    rimLight.position.set(-18, 12, -16);
-    scene.add(rimLight);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(sky.geometry, skyMat));
+    let envTarget;
 
-    const fillLight = new THREE.DirectionalLight(0xffcf5c, 1.4);
-    fillLight.position.set(-12, 8, 14);
-    scene.add(fillLight);
+    function setTheme(name) {
+      const th = THEMES[name];
+      const dir = new THREE.Vector3(...th.dir).normalize();
+      skyUniforms.top.value.set(th.top);
+      skyUniforms.horizon.value.set(th.horizon);
+      skyUniforms.sun.value.set(th.sun);
+      skyUniforms.dir.value.copy(dir);
+      const w = seaMesh.material.uniforms;
+      w.sunDirection.value.copy(dir);
+      w.sunColor.value.set(th.sun);
+      w.waterColor.value.set(th.water);
+      // Işık gemiyi önden de aydınlatsın diye güneş yönünün yan tarafından gelir
+      keyLight.position.set(dir.x * 30, Math.max(dir.y, 0.35) * 30, 18);
+      keyLight.color.set(th.sun);
+      keyLight.intensity = th.light;
+      hemi.intensity = th.hemi;
+      stars.material.opacity = th.stars;
+      renderer.toneMappingExposure = th.exp;
+      envTarget?.dispose();
+      envTarget = pmrem.fromScene(envScene, 0, 0.1, 1000);
+      scene.environment = envTarget.texture;
+      document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('active', b.dataset.theme === name));
+    }
+    setTheme('night');
+    document.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+
+    // Altın Parıltı Parçacıkları
+    const sparkleGeo = new THREE.BufferGeometry();
+    const sCount = 180;
+    const sPos = new Float32Array(sCount * 3);
+    for (let i = 0; i < sCount; i++) {
+      sPos[i * 3] = (Math.random() - 0.5) * 30;
+      sPos[i * 3 + 1] = 1 + Math.random() * 16;
+      sPos[i * 3 + 2] = (Math.random() - 0.5) * 30;
+    }
+    sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    const sparkles = new THREE.Points(
+      sparkleGeo,
+      new THREE.PointsMaterial({
+        color: 0xffd75e,
+        size: 0.09,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    sparkles.visible = false;
+    scene.add(sparkles);
+
+    // Kamera Açıları ve Buton Kontrolleri
+    let modelCenterY = 4.5;
+    let targetPos = null;
+    let targetLook = null;
+
+    const uzaklik = () => Math.min(1.9, Math.max(1, 1.2 / camera.aspect));
+    camera.position.multiplyScalar(uzaklik());
+    controls.target.set(0, modelCenterY, 0);
+
+    const getCamPresets = () => ({
+      overview: { pos: new THREE.Vector3(16, 10, 18), target: new THREE.Vector3(0, modelCenterY, 0) },
+      bow:      { pos: new THREE.Vector3(10, 6.5, 16), target: new THREE.Vector3(0, modelCenterY, 3.5) },
+      stern:    { pos: new THREE.Vector3(-11, 7.5, -15), target: new THREE.Vector3(0, modelCenterY, -3.5) },
+      top:      { pos: new THREE.Vector3(0, 22, 6), target: new THREE.Vector3(0, modelCenterY * 0.7, 0) }
+    });
+
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-cam]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const p = getCamPresets()[btn.dataset.cam];
+        if (p) {
+          targetPos = p.pos.multiplyScalar(uzaklik()).clone();
+          targetLook = p.target.clone();
+        }
+      });
+    });
+
+    controls.addEventListener('start', () => { targetPos = null; targetLook = null; });
+
+    document.getElementById('toggle-rotate').addEventListener('click', (e) => {
+      controls.autoRotate = !controls.autoRotate;
+      e.target.classList.toggle('active', controls.autoRotate);
+    });
+    document.getElementById('toggle-sparkle').addEventListener('click', (e) => {
+      sparkles.visible = !sparkles.visible;
+      e.target.classList.toggle('active', sparkles.visible);
+    });
+    document.getElementById('toggle-sea').addEventListener('click', (e) => {
+      seaMesh.visible = !seaMesh.visible;
+      e.target.classList.toggle('active', seaMesh.visible);
+    });
+
+    document.getElementById('toggle-rotate').classList.toggle('active', controls.autoRotate);
+    document.getElementById('full').addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen?.();
+    });
 
     // Aynı klasördeki siyah-inci.glb dosyasını otomatik yükler
-    const loader = new GLTFLoader();
-    const status = document.getElementById('status');
-
-    // Preview (blob:) ortamında göreli URL hatası vermemesi için güvenli kontrol
-    const isBlobPreview = window.location.protocol === 'blob:';
-
-    if (isBlobPreview) {
-      status.textContent = 'Önizleme modunda: GitHub Pages\'te siyah-inci.glb ile otomatik açılır.';
+    if (window.location.protocol === 'blob:' || window.location.protocol === 'about:') {
+      status.textContent = 'GitHub Pages üzerinde siyah-inci.glb otomatik yüklenecektir.';
     } else {
+      const loader = new GLTFLoader();
       loader.load(
         './siyah-inci.glb',
         (gltf) => {
           const model = gltf.scene;
+          model.traverse((child) => {
+            if (child.isMesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+            }
+          });
           const box = new THREE.Box3().setFromObject(model);
           const size = box.getSize(new THREE.Vector3());
           const center = box.getCenter(new THREE.Vector3());
-
-          const maxDim = Math.max(size.x, size.y, size.z);
-          const scale = 14 / (maxDim || 1);
+          const scale = 14 / (Math.max(size.x, size.y, size.z) || 1);
           model.scale.setScalar(scale);
-
-          model.position.x = -center.x * scale;
-          model.position.z = -center.z * scale;
-          model.position.y = -box.min.y * scale;
+          model.position.set(-center.x * scale, -(box.min.y + size.y * SU_HATTI) * scale, -center.z * scale);
           scene.add(model);
 
           controls.target.set(0, (size.y * scale) * 0.45, 0);
+          modelCenterY = (size.y * scale) * 0.45;
           controls.update();
-          status.textContent = 'Döndürmek için sürükle · Yakınlaşmak için tekerleği kullan';
+          status.textContent = 'Döndürmek için sürükle, yakınlaşmak için kaydır';
+          document.getElementById('bar').remove();
         },
-        undefined,
-        (err) => {
-          console.error(err);
-          status.textContent = 'Hata: siyah-inci.glb bulunamadı!';
+        (xhr) => {
+          if (xhr.total) {
+            const yuzde = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+            status.textContent = `Yükleniyor: %${yuzde}`;
+            document.querySelector('#bar i').style.width = yuzde + '%';
+          }
+        },
+        () => {
+          status.textContent = 'Model açılamadı. siyah-inci.glb dosyası index.html ile aynı klasörde olmalı.';
         }
       );
     }
@@ -119,9 +321,31 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    const clock = new THREE.Clock();
+
     function animate() {
       requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      seaMesh.material.uniforms.time.value = t * 0.5;
+
+      if (sparkles.visible) {
+        sparkles.rotation.y = t * 0.05;
+      }
+
+      if (targetPos && targetLook) {
+        camera.position.lerp(targetPos, 0.06);
+        controls.target.lerp(targetLook, 0.06);
+        if (camera.position.distanceTo(targetPos) < 0.2) {
+          targetPos = null;
+          targetLook = null;
+        }
+      }
+
+      const donus = controls.autoRotate;
+      if (targetPos) controls.autoRotate = false;
       controls.update();
+      controls.autoRotate = donus;
       renderer.render(scene, camera);
     }
     animate();
