@@ -94,7 +94,7 @@
 
     const THEMES = {
       sunset: { top: 0x141f45, horizon: 0xe8875a, sun: 0xffc27a, dir: [-0.55, 0.12, -0.82], water: 0x0a1c2c, light: 2.8, hemi: 1.0, stars: 0.25, exp: 1.0 },
-      night:  { top: 0x07090c, horizon: 0x3a4149, sun: 0xaab4bf, dir: [-0.4, 0.32, -0.85], water: 0x080b0e, light: 1.4, hemi: 0.6, stars: 0.3, exp: 1.0 },
+      night:  { top: 0x0b0b0c, horizon: 0x5c5c5c, sun: 0xb8b8b8, dir: [-0.4, 0.32, -0.85], water: 0x080b0e, light: 1.4, hemi: 0.6, stars: 0.3, exp: 1.0 },
       day:    { top: 0x2f6fb8, horizon: 0xc9e2ef, sun: 0xfff6e0, dir: [0.4, 0.6, -0.7],   water: 0x06384a, light: 3.0, hemi: 1.4, stars: 0.0, exp: 0.9 }
     };
 
@@ -158,6 +158,28 @@
     seaMesh.rotation.x = -Math.PI / 2;
     seaMesh.material.uniforms.size.value = 4;
     scene.add(seaMesh);
+    // Siyah, parlak su: gümüş yansıma lekeleri
+    const su = seaMesh.material;
+    su.fragmentShader = su.fragmentShader
+      .replace('void main() {', `
+        float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+        void main() {`)
+      .replace('vec3 outgoingLight = albedo;', `
+        vec2 p = worldPosition.xz * vec2(0.32, 0.6) + surfaceNormal.xz * 1.6;
+        p += 1.8 * vec2(vn(p * 0.8 + time * 0.5), vn(p * 0.8 - time * 0.4 + 7.0));
+        float n = vn(p + time * 0.25) * 0.7 + vn(p * 2.3 - time * 0.35) * 0.3;
+        float uzak = smoothstep(30.0, 250.0, length(eye - worldPosition.xyz));
+        float leke = smoothstep(0.52, 0.66, n) * (1.0 - uzak * 0.85);
+        float cizgi = (1.0 - smoothstep(0.0, 0.025, abs(n - 0.43))) * (1.0 - uzak);
+        vec3 zemin = vec3(0.13);
+        vec3 acik = vec3(0.5) * (0.8 + 0.4 * vn(p * 1.7));
+        vec3 outgoingLight = mix(zemin, acik, clamp(leke + cizgi * 0.4, 0.0, 1.0));
+        float golge = dot(reflectionSample, vec3(0.333));
+        outgoingLight *= mix(0.6, 1.0, smoothstep(0.0, 0.08, golge));
+        outgoingLight = mix(outgoingLight, vec3(0.2), uzak * uzak);`);
+    su.needsUpdate = true;
 
     const hemi = new THREE.HemisphereLight(0xffffff, 0x1e293b, 1);
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
@@ -165,7 +187,7 @@
     keyLight.shadow.mapSize.set(2048, 2048);
     Object.assign(keyLight.shadow.camera, { left: -12, right: 12, top: 16, bottom: -8, far: 80 });
     keyLight.shadow.bias = -0.0005;
-    const fillLight = new THREE.DirectionalLight(0xc3ccd6, 0.9);
+    const fillLight = new THREE.DirectionalLight(0xcccccc, 0.9);
     fillLight.position.set(12, 8, 16);
     scene.add(hemi, keyLight, fillLight);
 
@@ -327,7 +349,7 @@
       requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
-      seaMesh.material.uniforms.time.value = t * 0.5;
+      seaMesh.material.uniforms.time.value = t * 0.7;
 
       if (sparkles.visible) {
         sparkles.rotation.y = t * 0.05;
