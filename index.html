@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siyah İnci — 3D Sergi</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #1c2434 0%, #0d121c 65%, #070a10 100%);
+      font-family: system-ui, sans-serif; color: #fff;
+    }
+    #canvas-container { position: fixed; inset: 0; }
+    #info {
+      position: fixed; top: 20px; left: 20px; z-index: 10;
+      background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(12px);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 14px; padding: 12px 18px;
+    }
+    #info h1 { font-size: 18px; letter-spacing: 2px; color: #fcd34d; }
+    #info p { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="info">
+    <h1>SİYAH İNCİ</h1>
+    <p id="status">Model yükleniyor...</p>
+  </div>
+  <div id="canvas-container"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(16, 10, 18);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.8;
+
+    // 3 Noktalı Stüdyo Işıklandırma (Altın detaylar parlasın diye)
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.3));
+    const keyLight = new THREE.DirectionalLight(0xffe6b8, 3.0);
+    keyLight.position.set(16, 24, 18);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x8ec5ff, 2.2);
+    rimLight.position.set(-18, 12, -16);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0xffcf5c, 1.4);
+    fillLight.position.set(-12, 8, 14);
+    scene.add(fillLight);
+
+    // Aynı klasördeki siyah-inci.glb dosyasını otomatik yükler
+    const loader = new GLTFLoader();
+    const status = document.getElementById('status');
+
+    // Preview (blob:) ortamında göreli URL hatası vermemesi için güvenli kontrol
+    const isBlobPreview = window.location.protocol === 'blob:';
+
+    if (isBlobPreview) {
+      status.textContent = 'Önizleme modunda: GitHub Pages\'te siyah-inci.glb ile otomatik açılır.';
+    } else {
+      loader.load(
+        './siyah-inci.glb',
+        (gltf) => {
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+
+          const maxDim = Math.max(size.x, size.y, size.z);
+          const scale = 14 / (maxDim || 1);
+          model.scale.setScalar(scale);
+
+          model.position.x = -center.x * scale;
+          model.position.z = -center.z * scale;
+          model.position.y = -box.min.y * scale;
+          scene.add(model);
+
+          controls.target.set(0, (size.y * scale) * 0.45, 0);
+          controls.update();
+          status.textContent = 'Döndürmek için sürükle · Yakınlaşmak için tekerleği kullan';
+        },
+        undefined,
+        (err) => {
+          console.error(err);
+          status.textContent = 'Hata: siyah-inci.glb bulunamadı!';
+        }
+      );
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
